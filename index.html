@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trainer-Planer & Anwesenheit</title>
+  <title>Trainer-Planer, Anwesenheit & Challenges</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -186,19 +186,21 @@
     }
 
     .view-tabs {
-      display: flex;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
       gap: 8px;
       margin-bottom: 14px;
-      flex-wrap: wrap;
+    }
+    @media (min-width: 640px) {
+      .view-tabs { grid-template-columns: repeat(4, 1fr); }
     }
     .tab-btn {
-      flex: 1;
-      min-width: 140px;
-      padding: 10px;
+      padding: 10px 8px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: #fff;
       font-weight: 700;
+      font-size: 0.86rem;
       cursor: pointer;
       color: var(--muted);
     }
@@ -296,6 +298,7 @@
     .badge.fix { background: var(--fix-bg); color: var(--primary-hover); }
     .badge.poll { background: var(--poll-bg); color: var(--poll); }
     .badge.cancel { background: var(--cancel-bg); color: var(--cancel); }
+    .badge.navy { background: var(--maybe-bg); color: var(--navy); }
 
     .event-top {
       display: flex;
@@ -406,6 +409,16 @@
     .att-btn.present.active { background: var(--fix); color: #fff; border-color: var(--fix); }
     .att-btn.sick.active { background: var(--sick); color: #fff; border-color: var(--sick); }
     .att-btn.absent.active { background: var(--cancel); color: #fff; border-color: var(--cancel); }
+
+    .score-input {
+      width: 96px;
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-align: right;
+    }
 
     .roster-status {
       display: grid;
@@ -536,10 +549,10 @@
 <header>
   <div class="header-inner">
     <div class="brand">
-      <img src="NZ MKT Logo.png" alt="Vereinslogo" class="logo-img" />
+      <img src="NZ MKT Logo.jpg" alt="NZ-MKT Logo" class="logo-img" />
       <div>
         Trainer-Planer
-        <span class="sub">Training, Match & Kids-Anwesenheit</span>
+        <span class="sub">Training, Match, Anwesenheit & Challenges</span>
       </div>
     </div>
     <button id="adminToggleBtn" class="btn btn-trainer" onclick="toggleAdminMode()">
@@ -604,7 +617,7 @@
     </details>
 
     <details style="margin-bottom:14px;">
-      <summary style="font-weight:700; cursor:pointer;">👦 Kids-Liste für Anwesenheit & Saison-Preis bearbeiten</summary>
+      <summary style="font-weight:700; cursor:pointer;">👦 Kids-Liste bearbeiten</summary>
       <div style="display:flex; gap:8px; margin-top:8px;">
         <input type="text" id="newKidName" placeholder="Kind-Name eingeben" style="flex:1; padding:8px; border:1px solid var(--border); border-radius:8px;" />
         <button id="addKidBtn" class="btn btn-primary" onclick="addKid()">Hinzufügen</button>
@@ -623,9 +636,10 @@
   </div>
 
   <div class="view-tabs">
-    <button id="tabCalendar" class="tab-btn active" onclick="switchView('calendar')">📅 Monatskalender</button>
-    <button id="tabList" class="tab-btn" onclick="switchView('list')">📋 Alle Termine</button>
-    <button id="tabStats" class="tab-btn" onclick="switchView('stats')">🏆 Saison-Beteiligung</button>
+    <button id="tabCalendar" class="tab-btn active" onclick="switchView('calendar')">📅 Kalender</button>
+    <button id="tabList" class="tab-btn" onclick="switchView('list')">📋 Termine</button>
+    <button id="tabStats" class="tab-btn" onclick="switchView('stats')">🏆 Anwesenheit</button>
+    <button id="tabChallenges" class="tab-btn" onclick="switchView('challenges')">⚡ Challenges</button>
   </div>
 
   <div id="calendarCard" class="card">
@@ -647,6 +661,7 @@
 
   <div id="eventsContainer"></div>
   <div id="statsContainer" style="display:none;"></div>
+  <div id="challengesContainer" style="display:none;"></div>
 
 </div>
 
@@ -665,8 +680,8 @@
 
   const defaultTrainers = [
     "René",
-    "Markus",
-    "Matthias"
+    "Co-Trainer 1",
+    "Co-Trainer 2"
   ];
 
   const defaultKids = [
@@ -702,6 +717,7 @@
   let kids = [...defaultKids];
   let events = [];
   let attendanceRecords = [];
+  let challenges = [];
   let activeCoach = localStorage.getItem("tp_activeCoach") || "";
   let viewDate = new Date();
 
@@ -800,10 +816,11 @@
     if (manual) setSyncLabel("Synchronisiere...");
 
     try {
-      const [cfgRows, evRows, attRows] = await Promise.all([
+      const [cfgRows, evRows, attRows, chRows] = await Promise.all([
         sbRequest("trainer_config?id=eq.main&select=id,trainers"),
         sbRequest("trainer_events?select=*"),
-        sbRequest("training_attendance?select=*")
+        sbRequest("training_attendance?select=*"),
+        sbRequest("weekly_challenges?select=*").catch(() => [])
       ]);
 
       if (Array.isArray(cfgRows) && cfgRows.length > 0 && Array.isArray(cfgRows[0].trainers)) {
@@ -832,6 +849,18 @@
         attendanceRecords = attRows;
         const fromDbKids = [...new Set(attRows.map(r => r.player_name).filter(Boolean))];
         kids = [...new Set([...kids, ...fromDbKids])].sort((a, b) => a.localeCompare(b, "de"));
+      }
+
+      if (Array.isArray(chRows)) {
+        challenges = chRows.map(r => ({
+          id: r.id,
+          date: r.challenge_date,
+          title: r.title,
+          metricType: r.metric_type || "count",
+          unit: r.unit || (r.metric_type === "time" ? "Sek." : "Stk."),
+          results: r.results && typeof r.results === "object" ? r.results : {},
+          createdBy: r.created_by || ""
+        }));
       }
 
       clearBanner();
@@ -887,6 +916,32 @@
     );
   }
 
+  async function upsertChallengeToCloud(ch) {
+    await sbRequest(
+      "weekly_challenges",
+      "POST",
+      {
+        id: ch.id,
+        challenge_date: ch.date,
+        title: ch.title,
+        metric_type: ch.metricType,
+        unit: ch.unit,
+        results: ch.results || {},
+        created_by: ch.createdBy || activeCoach || ""
+      },
+      { Prefer: "resolution=merge-duplicates,return=minimal" }
+    );
+  }
+
+  async function deleteChallengeFromCloud(chId) {
+    await sbRequest(
+      `weekly_challenges?id=eq.${encodeURIComponent(chId)}`,
+      "DELETE",
+      null,
+      { Prefer: "return=minimal" }
+    );
+  }
+
   function selectCoach(name) {
     activeCoach = name;
     localStorage.setItem("tp_activeCoach", name);
@@ -907,6 +962,7 @@
       document.getElementById("adminToggleBtn").classList.remove("active");
       document.getElementById("adminToggleBtn").textContent = "🔒 Verwaltung";
       renderEvents();
+      if (currentView === "challenges") renderChallenges();
       return;
     }
     const entered = prompt("Bitte Trainer-PIN eingeben:");
@@ -918,6 +974,7 @@
       renderCoachTags();
       renderKidTags();
       renderEvents();
+      if (currentView === "challenges") renderChallenges();
     } else if (entered !== null) {
       alert("Falscher PIN.");
     }
@@ -935,6 +992,7 @@
     renderKidTags();
     renderEvents();
     if (currentView === "stats") renderStats();
+    if (currentView === "challenges") renderChallenges();
   }
 
   function removeKid(name) {
@@ -943,6 +1001,7 @@
     renderKidTags();
     renderEvents();
     if (currentView === "stats") renderStats();
+    if (currentView === "challenges") renderChallenges();
   }
 
   function renderKidTags() {
@@ -1211,18 +1270,283 @@
     }
   }
 
+  /* ================= CHALLENGES ================= */
+  function updateChallengeUnitDefault() {
+    const type = document.getElementById("chMetricType").value;
+    const unitInp = document.getElementById("chUnit");
+    if (type === "time") {
+      unitInp.value = "Sek.";
+    } else {
+      unitInp.value = "Stk.";
+    }
+  }
+
+  async function addChallenge() {
+    const title = document.getElementById("chTitle").value.trim();
+    const date = document.getElementById("chDate").value || getTodayLocalStr();
+    const metricType = document.getElementById("chMetricType").value;
+    const unit = document.getElementById("chUnit").value.trim() || (metricType === "time" ? "Sek." : "Stk.");
+
+    if (!title) {
+      alert("Bitte einen Challenge-Namen eingeben (z. B. Jonglier-Challenge).");
+      return;
+    }
+
+    const newCh = {
+      id: "ch_" + Date.now(),
+      date,
+      title,
+      metricType,
+      unit,
+      results: {},
+      createdBy: activeCoach || ""
+    };
+
+    challenges.unshift(newCh);
+    renderChallenges();
+
+    try {
+      await upsertChallengeToCloud(newCh);
+      setSyncLabel("Challenge angelegt ✓");
+    } catch (err) {
+      alert("Challenge konnte nicht gespeichert werden (wurde die Tabelle weekly_challenges in Supabase angelegt?): " + err.message);
+    }
+  }
+
+  async function saveChallengeScore(chId, kidName, rawVal) {
+    const ch = challenges.find(c => c.id === chId);
+    if (!ch) return;
+
+    const cleaned = String(rawVal || "").replace(",", ".").trim();
+    if (cleaned === "") {
+      delete ch.results[kidName];
+    } else {
+      const num = parseFloat(cleaned);
+      if (isNaN(num)) return;
+      ch.results[kidName] = num;
+    }
+
+    renderChallenges();
+
+    try {
+      await upsertChallengeToCloud(ch);
+      setSyncLabel(`Wert für ${kidName} gespeichert ✓`);
+    } catch (err) {
+      alert("Wert konnte nicht gespeichert werden: " + err.message);
+    }
+  }
+
+  async function deleteChallenge(chId) {
+    if (!confirm("Diese Challenge wirklich löschen?")) return;
+    challenges = challenges.filter(c => c.id !== chId);
+    renderChallenges();
+
+    try {
+      await deleteChallengeFromCloud(chId);
+    } catch (err) {
+      alert("Fehler beim Löschen: " + err.message);
+    }
+  }
+
+  function getSortedChallengeRanking(ch) {
+    const entries = Object.entries(ch.results || {})
+      .filter(([, val]) => typeof val === "number" && !isNaN(val))
+      .map(([name, val]) => ({ name, val }));
+
+    entries.sort((a, b) => {
+      if (ch.metricType === "time") {
+        return a.val - b.val; // kleinere Zeit = besser
+      }
+      return b.val - a.val; // höhere Stückzahl = besser
+    });
+
+    return entries;
+  }
+
+  function renderChallenges() {
+    const container = document.getElementById("challengesContainer");
+    const sortedChallenges = [...challenges].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+    // Gesamtwertung (Wochensiege & Podestplätze über alle Challenges)
+    const overallMap = {};
+    kids.forEach(k => { overallMap[k] = { name: k, wins: 0, podiums: 0, participations: 0 }; });
+
+    sortedChallenges.forEach(ch => {
+      const ranking = getSortedChallengeRanking(ch);
+      ranking.forEach((entry, idx) => {
+        if (!overallMap[entry.name]) {
+          overallMap[entry.name] = { name: entry.name, wins: 0, podiums: 0, participations: 0 };
+        }
+        overallMap[entry.name].participations += 1;
+        if (idx === 0 || (ranking[0] && entry.val === ranking[0].val)) {
+          overallMap[entry.name].wins += 1;
+        }
+        if (idx < 3) {
+          overallMap[entry.name].podiums += 1;
+        }
+      });
+    });
+
+    const overallRows = Object.values(overallMap).sort((a, b) => {
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      if (b.podiums !== a.podiums) return b.podiums - a.podiums;
+      if (b.participations !== a.participations) return b.participations - a.participations;
+      return a.name.localeCompare(b.name, "de");
+    });
+
+    const topWinner = overallRows[0];
+
+    container.innerHTML = `
+      <div class="card" style="border-color:#86efac; background:#f0fdf4;">
+        <h3 style="margin-top:0; color:var(--navy);">⚡ Neue Wochen-Challenge anlegen</h3>
+        <div class="form-grid">
+          <div class="full">
+            <label class="field-label" for="chTitle">Challenge-Titel</label>
+            <input type="text" id="chTitle" placeholder="z. B. Jonglieren, Lattenschießen oder Hütchen-Sprint" />
+          </div>
+          <div>
+            <label class="field-label" for="chDate">Datum</label>
+            <input type="date" id="chDate" value="${getTodayLocalStr()}" />
+          </div>
+          <div>
+            <label class="field-label" for="chMetricType">Wertungsart</label>
+            <select id="chMetricType" onchange="updateChallengeUnitDefault()">
+              <option value="count">🔢 Stückzahl / Punkte (Mehr = Besser)</option>
+              <option value="time">⏱️ Laufzeit (Schneller = Besser)</option>
+            </select>
+          </div>
+          <div class="full">
+            <label class="field-label" for="chUnit">Einheit (z. B. Stk., Treffer, Sek.)</label>
+            <input type="text" id="chUnit" value="Stk." />
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="addChallenge()">+ Challenge starten</button>
+      </div>
+
+      ${sortedChallenges.length > 0 ? `
+        <div class="card">
+          <h3 style="margin-top:0; color:var(--navy);">🏅 Challenge-Saisonwertung (Wochensiege)</h3>
+          ${topWinner && topWinner.wins > 0 ? `
+            <div style="background:#fefce8; border:1px solid #facc15; border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:0.9rem;">
+              🥇 <strong>Challenge-Spitzenreiter:</strong> <strong>${escapeHtml(topWinner.name)}</strong> (${topWinner.wins}× Platz 1 · ${topWinner.podiums}× Top 3)
+            </div>
+          ` : ""}
+          <div class="stats-table-wrap">
+            <table class="stats-table">
+              <thead>
+                <tr>
+                  <th>Platz</th>
+                  <th>Kind</th>
+                  <th>🥇 Siege</th>
+                  <th>🏅 Top 3</th>
+                  <th>Teilnahmen</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${overallRows.filter(r => r.participations > 0).map((r, idx) => {
+                  const rankClass = idx === 0 ? "rank-1" : (idx === 1 ? "rank-2" : (idx === 2 ? "rank-3" : ""));
+                  return `
+                    <tr>
+                      <td><span class="rank-badge ${rankClass}">${idx + 1}</span></td>
+                      <td><strong>${escapeHtml(r.name)}</strong></td>
+                      <td><strong>${r.wins}</strong></td>
+                      <td>${r.podiums}</td>
+                      <td>${r.participations}</td>
+                    </tr>
+                  `;
+                }).join("") || `<tr><td colspan="5" style="color:var(--muted);">Noch keine Ergebnisse eingetragen.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : ""}
+
+      ${sortedChallenges.length === 0 ? `
+        <div class="card" style="text-align:center; color:var(--muted);">
+          Noch keine Wochen-Challenge angelegt. Oben einfach die erste Challenge starten!
+        </div>
+      ` : sortedChallenges.map(ch => {
+        const ranking = getSortedChallengeRanking(ch);
+        const winner = ranking[0];
+        const modeLabel = ch.metricType === "time" ? "⏱️ Bestzeit gewinnt" : "🔢 Höchste Zahl gewinnt";
+
+        return `
+          <div class="card">
+            <div class="event-top">
+              <span class="badge navy">${modeLabel}</span>
+              <span style="font-size:0.82rem; color:var(--muted);">📅 ${escapeHtml(formatDateDE(ch.date))}</span>
+            </div>
+
+            <div class="event-title">${escapeHtml(ch.title)}</div>
+
+            ${winner ? `
+              <div style="background:#f0fdf4; border:1px solid var(--fix); border-radius:8px; padding:8px 10px; margin:8px 0 12px; font-size:0.88rem;">
+                🥇 <strong>Aktueller Sieger:</strong> <strong>${escapeHtml(winner.name)}</strong> mit <strong>${String(winner.val).replace(".", ",")} ${escapeHtml(ch.unit)}</strong>
+              </div>
+            ` : `<div style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">Noch keine Werte eingetragen.</div>`}
+
+            ${ranking.length > 0 ? `
+              <div style="margin-bottom:12px; display:flex; flex-wrap:wrap; gap:6px;">
+                ${ranking.map((r, idx) => {
+                  const medal = idx === 0 ? "🥇" : (idx === 1 ? "🥈" : (idx === 2 ? "🥉" : `${idx + 1}.`));
+                  return `<span class="chip ${idx === 0 ? "yes" : "open"}">${medal} ${escapeHtml(r.name)}: ${String(r.val).replace(".", ",")} ${escapeHtml(ch.unit)}</span>`;
+                }).join("")}
+              </div>
+            ` : ""}
+
+            <details ${ranking.length === 0 ? "open" : ""}>
+              <summary style="font-weight:700; cursor:pointer; font-size:0.88rem; color:var(--navy);">
+                ✏️ Werte der Kids eintragen / ändern (${escapeHtml(ch.unit)})
+              </summary>
+              <div style="margin-top:8px;">
+                ${kids.map(kid => {
+                  const currentVal = ch.results && ch.results[kid] !== undefined ? ch.results[kid] : "";
+                  return `
+                    <div class="kid-row">
+                      <span class="kid-name">${escapeHtml(kid)}</span>
+                      <div style="display:flex; align-items:center; gap:6px;">
+                        <input
+                          type="number"
+                          step="any"
+                          class="score-input"
+                          placeholder="—"
+                          value="${escapeAttr(currentVal)}"
+                          onchange="saveChallengeScore('${escapeAttr(ch.id)}', '${escapeAttr(kid)}', this.value)"
+                        />
+                        <span style="font-size:0.8rem; color:var(--muted); min-width:34px;">${escapeHtml(ch.unit)}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </details>
+
+            ${isAdmin ? `
+              <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border); text-align:right;">
+                <button class="btn btn-sm" style="color:var(--cancel);" onclick="deleteChallenge('${escapeAttr(ch.id)}')">🗑️ Challenge löschen</button>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }).join("")}
+    `;
+  }
+
   function switchView(view) {
     currentView = view;
     document.getElementById("tabCalendar").classList.toggle("active", view === "calendar");
     document.getElementById("tabList").classList.toggle("active", view === "list");
     document.getElementById("tabStats").classList.toggle("active", view === "stats");
+    document.getElementById("tabChallenges").classList.toggle("active", view === "challenges");
 
     document.getElementById("calendarCard").style.display = view === "calendar" ? "block" : "none";
-    document.getElementById("eventsContainer").style.display = view === "stats" ? "none" : "block";
+    document.getElementById("eventsContainer").style.display = (view === "calendar" || view === "list") ? "block" : "none";
     document.getElementById("statsContainer").style.display = view === "stats" ? "block" : "none";
+    document.getElementById("challengesContainer").style.display = view === "challenges" ? "block" : "none";
 
     if (view === "list") clearDateFilter();
     if (view === "stats") renderStats();
+    if (view === "challenges") renderChallenges();
   }
 
   function changeMonth(delta) {
@@ -1606,6 +1930,7 @@
     renderCalendar();
     renderEvents();
     if (currentView === "stats") renderStats();
+    if (currentView === "challenges") renderChallenges();
   }
 
   function escapeHtml(str) {
@@ -1628,7 +1953,7 @@
   renderAll();
   syncFromCloud(true);
   setInterval(() => {
-    if (!document.hidden && !editingEventId) syncFromCloud(false);
+    if (!document.hidden && !editingEventId && currentView !== "challenges") syncFromCloud(false);
   }, POLL_INTERVAL_MS);
 </script>
 </body>
