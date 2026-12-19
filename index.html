@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trainer-Planer – Kader & Wochen-Challenges</title>
+  <title>Trainer-Planer – Trainer-Zusage, Trainingsbeteiligung & Challenges</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -42,7 +42,7 @@
       border-bottom: 3px solid var(--fix);
     }
     .header-inner {
-      max-width: 980px;
+      max-width: 1020px;
       margin: 0 auto;
       display: flex;
       align-items: center;
@@ -80,7 +80,7 @@
     }
 
     .container {
-      max-width: 980px;
+      max-width: 1020px;
       margin: 16px auto;
       padding: 0 14px;
     }
@@ -165,6 +165,59 @@
     .badge.upcoming { background: var(--warn-bg); color: #92400e; }
     .badge.ended { background: var(--muted-bg); color: #334155; }
     .badge.mode { background: #dbeafe; color: var(--navy); }
+
+    .coach-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .coach-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .coach-status-btns {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .status-btn {
+      flex: 1;
+      padding: 5px 6px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .status-btn.active-yes { background: var(--fix-bg); border-color: var(--fix); color: #14532d; }
+    .status-btn.active-maybe { background: var(--warn-bg); border-color: #f59e0b; color: #78350f; }
+    .status-btn.active-no { background: var(--err-bg); border-color: var(--err); color: #7f1d1d; }
+
+    .kids-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      margin-top: 8px;
+    }
+    .kids-table th, .kids-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .kids-table th {
+      background: #f8fafc;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
 
     .player-chips {
       display: flex;
@@ -251,10 +304,10 @@
 <header>
   <div class="header-inner">
     <div class="brand">
-      <img src="NZ MKT Logo.png" alt="Vereinslogo" class="logo-img" />
+      <img src="USV.png" alt="Vereinslogo" class="logo-img" />
       <div>
         Trainer-Planer
-        <span class="sub">Kader & Wochen-Challenges (inkl. km & Bearbeitung)</span>
+        <span class="sub">Trainer-Zusage · Trainingsbeteiligung · Challenges</span>
       </div>
     </div>
     <div class="header-actions">
@@ -267,12 +320,14 @@
 <div class="container">
   <div id="banner" class="banner"></div>
 
-  <!-- Trainer-PIN -->
-  <div class="card" id="pinCard">
+  <!-- Trainer-PIN & Mannschaft -->
+  <div class="card">
     <div style="display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:10px;">
       <div>
         <strong style="color:var(--navy);">🔐 Trainer-Zugang</strong>
-        <div style="font-size:0.82rem; color:var(--muted);">Standard-PIN: <code>1234</code> · Aktive Mannschaft: <strong id="activeTeamLabel">U12</strong></div>
+        <div style="font-size:0.82rem; color:var(--muted);">
+          Standard-PIN: <code>1234</code> · Aktive Mannschaft: <strong id="activeTeamLabel">U12</strong>
+        </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <select id="teamSelect" onchange="changeTeam(this.value)" style="width:auto; min-width:110px;">
@@ -289,13 +344,46 @@
     </div>
   </div>
 
-  <!-- Kader -->
+  <!-- Trainingstag & Trainer-Zusage -->
   <div class="card">
-    <h3 style="margin-top:0; color:var(--navy);">👟 Kader verwalten</h3>
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <input id="newPlayerInput" type="text" placeholder="Spielername hinzufügen..." style="max-width:280px;" onkeydown="if(event.key==='Enter') addPlayer()" />
-      <button class="btn btn-primary" onclick="addPlayer()">➕ Spieler</button>
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:10px; margin-bottom:10px;">
+      <div>
+        <h3 style="margin:0; color:var(--navy);">📋 Trainingstag, Trainer-Zusage & Beteiligung</h3>
+        <div id="attendanceSummary" style="font-size:0.83rem; color:var(--muted); margin-top:2px;"></div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <label class="field-label" for="sessionDateInput" style="margin:0;">Trainingstag:</label>
+        <input id="sessionDateInput" type="date" onchange="renderAttendance()" style="width:auto;" />
+      </div>
     </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+      <input id="newCoachInput" type="text" placeholder="Trainer/in hinzufügen..." style="max-width:240px;" onkeydown="if(event.key==='Enter') addCoach()" />
+      <button class="btn btn-sm btn-navy" onclick="addCoach()">➕ Trainer/in</button>
+    </div>
+    <div id="coachGrid" class="coach-grid"></div>
+
+    <h4 style="margin:16px 0 6px; color:var(--navy);">👟 Trainingsbeteiligung der Kids</h4>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+      <input id="newPlayerInput" type="text" placeholder="Spielername hinzufügen..." style="max-width:260px;" onkeydown="if(event.key==='Enter') addPlayer()" />
+      <button class="btn btn-primary btn-sm" onclick="addPlayer()">➕ Spieler</button>
+      <button class="btn btn-sm" onclick="markAllPresent(true)">Alle anwesend</button>
+      <button class="btn btn-sm" onclick="markAllPresent(false)">Alle zurücksetzen</button>
+    </div>
+
+    <table class="kids-table">
+      <thead>
+        <tr>
+          <th style="width:70px;">Dabei</th>
+          <th>Spieler/in</th>
+          <th class="num">Trainings</th>
+          <th class="num">Quote</th>
+          <th class="num" style="width:60px;"></th>
+        </tr>
+      </thead>
+      <tbody id="kidsAttendanceBody"></tbody>
+    </table>
+
     <div id="playerChips" class="player-chips"></div>
   </div>
 
@@ -352,6 +440,9 @@
   let isUnlocked = localStorage.getItem("tp_unlocked") === "1";
   let activeTeam = localStorage.getItem("tp_team") || "U12";
   let playersByTeam = JSON.parse(localStorage.getItem("tp_players") || "{}");
+  let coachesByTeam = JSON.parse(localStorage.getItem("tp_coaches") || "{}");
+  let coachReplies = JSON.parse(localStorage.getItem("tp_coach_replies") || "{}");
+  let kidAttendance = JSON.parse(localStorage.getItem("tp_kid_attendance") || "{}");
   let challenges = [];
   let editingChallengeId = null;
 
@@ -421,11 +512,42 @@
     activeTeam = team;
     localStorage.setItem("tp_team", team);
     document.getElementById("activeTeamLabel").textContent = team;
-    renderPlayers();
+    renderAttendance();
+    renderChallenges();
   }
 
   function getPlayers() {
     return Array.isArray(playersByTeam[activeTeam]) ? playersByTeam[activeTeam] : [];
+  }
+
+  function getCoaches() {
+    if (!Array.isArray(coachesByTeam[activeTeam])) {
+      coachesByTeam[activeTeam] = ["Cheftrainer/in", "Co-Trainer/in"];
+    }
+    return coachesByTeam[activeTeam];
+  }
+
+  function addCoach() {
+    if (!requireUnlock()) return;
+    const inp = document.getElementById("newCoachInput");
+    const name = inp.value.trim();
+    if (!name) return;
+    const list = getCoaches();
+    if (!list.includes(name)) list.push(name);
+    coachesByTeam[activeTeam] = list;
+    localStorage.setItem("tp_coaches", JSON.stringify(coachesByTeam));
+    inp.value = "";
+    renderAttendance();
+  }
+
+  function setCoachReply(coachName, status) {
+    if (!requireUnlock()) return;
+    const date = document.getElementById("sessionDateInput").value || getTodayStr();
+    const key = `${activeTeam}|${date}`;
+    coachReplies[key] = coachReplies[key] || {};
+    coachReplies[key][coachName] = status;
+    localStorage.setItem("tp_coach_replies", JSON.stringify(coachReplies));
+    renderAttendance();
   }
 
   function addPlayer() {
@@ -438,7 +560,7 @@
     playersByTeam[activeTeam] = list;
     localStorage.setItem("tp_players", JSON.stringify(playersByTeam));
     inp.value = "";
-    renderPlayers();
+    renderAttendance();
     renderChallenges();
   }
 
@@ -446,14 +568,79 @@
     if (!requireUnlock()) return;
     playersByTeam[activeTeam] = getPlayers().filter(p => p !== name);
     localStorage.setItem("tp_players", JSON.stringify(playersByTeam));
-    renderPlayers();
+    renderAttendance();
   }
 
-  function renderPlayers() {
-    const list = getPlayers();
-    document.getElementById("playerChips").innerHTML = list.length
-      ? list.map(p => `<span class="chip">${esc(p)} <button onclick="removePlayer('${esc(p)}')">×</button></span>`).join("")
-      : `<span style="color:var(--muted); font-size:0.84rem;">Noch keine Spieler für ${esc(activeTeam)} hinterlegt.</span>`;
+  function toggleKidPresent(name, checked) {
+    if (!requireUnlock()) return;
+    const date = document.getElementById("sessionDateInput").value || getTodayStr();
+    const key = `${activeTeam}|${date}`;
+    kidAttendance[key] = kidAttendance[key] || {};
+    kidAttendance[key][name] = checked;
+    localStorage.setItem("tp_kid_attendance", JSON.stringify(kidAttendance));
+    renderAttendance();
+  }
+
+  function markAllPresent(present) {
+    if (!requireUnlock()) return;
+    const date = document.getElementById("sessionDateInput").value || getTodayStr();
+    const key = `${activeTeam}|${date}`;
+    kidAttendance[key] = kidAttendance[key] || {};
+    getPlayers().forEach(p => { kidAttendance[key][p] = present; });
+    localStorage.setItem("tp_kid_attendance", JSON.stringify(kidAttendance));
+    renderAttendance();
+  }
+
+  function renderAttendance() {
+    const date = document.getElementById("sessionDateInput").value || getTodayStr();
+    const key = `${activeTeam}|${date}`;
+    const coaches = getCoaches();
+    const replies = coachReplies[key] || {};
+    const players = getPlayers();
+    const dayKids = kidAttendance[key] || {};
+
+    const yesCount = coaches.filter(c => replies[c] === "yes").length;
+    const presentCount = players.filter(p => dayKids[p]).length;
+    document.getElementById("attendanceSummary").textContent =
+      `Trainer-Zusagen: ${yesCount}/${coaches.length} · Kids anwesend: ${presentCount}/${players.length}`;
+
+    document.getElementById("coachGrid").innerHTML = coaches.map(c => {
+      const st = replies[c] || "maybe";
+      return `
+        <div class="coach-card">
+          <strong>${esc(c)}</strong>
+          <div class="coach-status-btns">
+            <button class="status-btn ${st === "yes" ? "active-yes" : ""}" onclick="setCoachReply('${esc(c)}','yes')">✅ Zusage</button>
+            <button class="status-btn ${st === "maybe" ? "active-maybe" : ""}" onclick="setCoachReply('${esc(c)}','maybe')">❓ Offen</button>
+            <button class="status-btn ${st === "no" ? "active-no" : ""}" onclick="setCoachReply('${esc(c)}','no')">❌ Absage</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    // Trainings-Historie für diesen Kader berechnen
+    const sessionKeys = Object.keys(kidAttendance).filter(k => k.startsWith(`${activeTeam}|`));
+    const totalSessions = sessionKeys.length || 1;
+
+    document.getElementById("kidsAttendanceBody").innerHTML = players.length
+      ? players.map(p => {
+          const attended = sessionKeys.filter(k => kidAttendance[k] && kidAttendance[k][p]).length;
+          const pct = sessionKeys.length ? Math.round((attended / sessionKeys.length) * 100) : 0;
+          return `
+            <tr>
+              <td><input type="checkbox" ${dayKids[p] ? "checked" : ""} onchange="toggleKidPresent('${esc(p)}', this.checked)" style="width:auto;" /></td>
+              <td><strong>${esc(p)}</strong></td>
+              <td class="num">${attended} / ${totalSessions}</td>
+              <td class="num">${pct}%</td>
+              <td class="num"><button class="btn btn-sm btn-danger" onclick="removePlayer('${esc(p)}')">×</button></td>
+            </tr>
+          `;
+        }).join("")
+      : `<tr><td colspan="5" style="color:var(--muted);">Noch keine Spieler für ${esc(activeTeam)} hinterlegt.</td></tr>`;
+
+    document.getElementById("playerChips").innerHTML = players
+      .map(p => `<span class="chip">${esc(p)} <button onclick="removePlayer('${esc(p)}')">×</button></span>`)
+      .join("");
   }
 
   function updateChallengeUnitDefault() {
@@ -696,8 +883,9 @@
 
   document.getElementById("teamSelect").value = activeTeam;
   document.getElementById("activeTeamLabel").textContent = activeTeam;
+  document.getElementById("sessionDateInput").value = getTodayStr();
   resetChallengeForm();
-  renderPlayers();
+  renderAttendance();
   loadChallenges();
 </script>
 </body>
