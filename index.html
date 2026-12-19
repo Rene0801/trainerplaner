@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trainer-Planer – Trainer-Zusage, Trainingsbeteiligung & Challenges</title>
+  <title>Trainer-Planer – Kalender, Trainer-Zusage, Beteiligung & Challenges</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -154,6 +154,58 @@
     .banner.ok { display: block; background: var(--fix-bg); color: #14532d; border: 1px solid var(--fix); }
     .banner.err { display: block; background: var(--err-bg); color: #7f1d1d; border: 1px solid var(--err); }
 
+    /* Kalender */
+    .cal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+    .cal-dow {
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 4px 0;
+      text-transform: uppercase;
+    }
+    .cal-day {
+      min-height: 66px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 6px;
+      background: #fff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+      text-align: left;
+    }
+    .cal-day:hover { border-color: var(--navy); background: #f8fafc; }
+    .cal-day.empty { background: #f8fafc; border-style: dashed; cursor: default; opacity: 0.55; }
+    .cal-day.today { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+    .cal-day.selected { background: #dcfce7; border-color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }
+    .cal-day-num { font-weight: 800; font-size: 0.88rem; color: var(--navy); }
+    .cal-dots { display: flex; flex-wrap: wrap; gap: 3px; }
+    .cal-pill {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .cal-pill.coach { background: #dbeafe; color: var(--navy); }
+    .cal-pill.kids { background: var(--fix-bg); color: #166534; }
+    .cal-pill.ch { background: var(--warn-bg); color: #92400e; }
+
     .badge {
       display: inline-block;
       padding: 3px 9px;
@@ -297,6 +349,9 @@
       margin-bottom: 10px;
       display: none;
     }
+    @media (max-width: 640px) {
+      .cal-day { min-height: 54px; padding: 4px; }
+    }
   </style>
 </head>
 <body>
@@ -307,7 +362,7 @@
       <img src="USV.png" alt="Vereinslogo" class="logo-img" />
       <div>
         Trainer-Planer
-        <span class="sub">Trainer-Zusage · Trainingsbeteiligung · Challenges</span>
+        <span class="sub">Kalender · Trainer-Zusage · Beteiligung · Challenges</span>
       </div>
     </div>
     <div class="header-actions">
@@ -344,7 +399,21 @@
     </div>
   </div>
 
-  <!-- Trainingstag & Trainer-Zusage -->
+  <!-- Kalender -->
+  <div class="card">
+    <div class="cal-header">
+      <h3 id="calMonthTitle" style="margin:0; color:var(--navy);">📅 Kalender</h3>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-sm" onclick="shiftMonth(-1)">◀ Vorheriger</button>
+        <button class="btn btn-sm" onclick="goToToday()">Heute</button>
+        <button class="btn btn-sm" onclick="shiftMonth(1)">Nächster ▶</button>
+      </div>
+    </div>
+    <div class="cal-grid" id="calDowRow"></div>
+    <div class="cal-grid" id="calGrid" style="margin-top:4px;"></div>
+  </div>
+
+  <!-- Trainingstag, Trainer-Zusage & Beteiligung -->
   <div class="card">
     <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:10px; margin-bottom:10px;">
       <div>
@@ -353,7 +422,7 @@
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <label class="field-label" for="sessionDateInput" style="margin:0;">Trainingstag:</label>
-        <input id="sessionDateInput" type="date" onchange="renderAttendance()" style="width:auto;" />
+        <input id="sessionDateInput" type="date" onchange="onSessionDateChange(this.value)" style="width:auto;" />
       </div>
     </div>
 
@@ -446,6 +515,10 @@
   let challenges = [];
   let editingChallengeId = null;
 
+  const nowInit = new Date();
+  let calYear = nowInit.getFullYear();
+  let calMonth = nowInit.getMonth(); // 0-11
+
   function showBanner(type, msg) {
     const el = document.getElementById("banner");
     el.className = `banner ${type}`;
@@ -512,8 +585,89 @@
     activeTeam = team;
     localStorage.setItem("tp_team", team);
     document.getElementById("activeTeamLabel").textContent = team;
+    renderCalendar();
     renderAttendance();
     renderChallenges();
+  }
+
+  function shiftMonth(delta) {
+    calMonth += delta;
+    if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+    if (calMonth > 11) { calMonth = 0; calYear += 1; }
+    renderCalendar();
+  }
+
+  function goToToday() {
+    const today = getTodayStr();
+    const d = new Date();
+    calYear = d.getFullYear();
+    calMonth = d.getMonth();
+    document.getElementById("sessionDateInput").value = today;
+    renderCalendar();
+    renderAttendance();
+  }
+
+  function onSessionDateChange(val) {
+    if (!val) return;
+    const [y, m] = val.split("-").map(Number);
+    if (y && m) { calYear = y; calMonth = m - 1; }
+    renderCalendar();
+    renderAttendance();
+  }
+
+  function renderCalendar() {
+    const dows = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+    document.getElementById("calDowRow").innerHTML = dows.map(d => `<div class="cal-dow">${d}</div>`).join("");
+
+    const monthNames = [
+      "Jänner", "Februar", "März", "April", "Mai", "Juni",
+      "Juli", "August", "September", "Oktober", "November", "Dezember"
+    ];
+    document.getElementById("calMonthTitle").textContent = `📅 ${monthNames[calMonth]} ${calYear}`;
+
+    const firstDay = new Date(calYear, calMonth, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7; // Mo=0
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const today = getTodayStr();
+    const selected = document.getElementById("sessionDateInput").value || today;
+
+    const cells = [];
+    for (let i = 0; i < startOffset; i++) {
+      cells.push(`<div class="cal-day empty"></div>`);
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const key = `${activeTeam}|${iso}`;
+      const replies = coachReplies[key] || {};
+      const coachYes = Object.values(replies).filter(v => v === "yes").length;
+      const kidsPresent = Object.values(kidAttendance[key] || {}).filter(Boolean).length;
+      const hasCh = challenges.some(ch => {
+        const s = ch.startDate || ch.date || "";
+        const e = ch.endDate || s;
+        return s && iso >= s && iso <= (e || s);
+      });
+
+      const pills = [];
+      if (coachYes > 0) pills.push(`<span class="cal-pill coach">T:${coachYes}</span>`);
+      if (kidsPresent > 0) pills.push(`<span class="cal-pill kids">K:${kidsPresent}</span>`);
+      if (hasCh) pills.push(`<span class="cal-pill ch">🏅</span>`);
+
+      const cls = [
+        "cal-day",
+        iso === today ? "today" : "",
+        iso === selected ? "selected" : ""
+      ].filter(Boolean).join(" ");
+
+      cells.push(`
+        <button type="button" class="${cls}" onclick="onSessionDateChange('${iso}'); document.getElementById('sessionDateInput').value='${iso}';">
+          <span class="cal-day-num">${day}</span>
+          <span class="cal-dots">${pills.join("")}</span>
+        </button>
+      `);
+    }
+
+    document.getElementById("calGrid").innerHTML = cells.join("");
   }
 
   function getPlayers() {
@@ -547,6 +701,7 @@
     coachReplies[key] = coachReplies[key] || {};
     coachReplies[key][coachName] = status;
     localStorage.setItem("tp_coach_replies", JSON.stringify(coachReplies));
+    renderCalendar();
     renderAttendance();
   }
 
@@ -578,6 +733,7 @@
     kidAttendance[key] = kidAttendance[key] || {};
     kidAttendance[key][name] = checked;
     localStorage.setItem("tp_kid_attendance", JSON.stringify(kidAttendance));
+    renderCalendar();
     renderAttendance();
   }
 
@@ -588,6 +744,7 @@
     kidAttendance[key] = kidAttendance[key] || {};
     getPlayers().forEach(p => { kidAttendance[key][p] = present; });
     localStorage.setItem("tp_kid_attendance", JSON.stringify(kidAttendance));
+    renderCalendar();
     renderAttendance();
   }
 
@@ -602,7 +759,7 @@
     const yesCount = coaches.filter(c => replies[c] === "yes").length;
     const presentCount = players.filter(p => dayKids[p]).length;
     document.getElementById("attendanceSummary").textContent =
-      `Trainer-Zusagen: ${yesCount}/${coaches.length} · Kids anwesend: ${presentCount}/${players.length}`;
+      `Datum: ${formatDateDE(date)} · Trainer-Zusagen: ${yesCount}/${coaches.length} · Kids anwesend: ${presentCount}/${players.length}`;
 
     document.getElementById("coachGrid").innerHTML = coaches.map(c => {
       const st = replies[c] || "maybe";
@@ -618,7 +775,6 @@
       `;
     }).join("");
 
-    // Trainings-Historie für diesen Kader berechnen
     const sessionKeys = Object.keys(kidAttendance).filter(k => k.startsWith(`${activeTeam}|`));
     const totalSessions = sessionKeys.length || 1;
 
@@ -715,6 +871,7 @@
           Object.assign(existing, { title, metricType, unit, date: startDate, startDate, endDate });
         }
         resetChallengeForm();
+        renderCalendar();
         renderChallenges();
         showBanner("ok", "Challenge aktualisiert.");
         return;
@@ -743,6 +900,7 @@
         results: {}
       });
       resetChallengeForm();
+      renderCalendar();
       renderChallenges();
       showBanner("ok", "Neue Challenge angelegt.");
     } catch (e) {
@@ -781,6 +939,7 @@
       await sbReq(`weekly_challenges?id=eq.${encodeURIComponent(id)}`, "DELETE", null, "return=minimal");
       challenges = challenges.filter(c => c.id !== id);
       if (editingChallengeId === id) resetChallengeForm();
+      renderCalendar();
       renderChallenges();
       showBanner("ok", "Challenge gelöscht.");
     } catch (e) {
@@ -813,6 +972,7 @@
           results: r.results && typeof r.results === "object" ? r.results : {}
         };
       });
+      renderCalendar();
       renderChallenges();
       if (manual) showBanner("ok", "Challenges aktualisiert.");
     } catch (e) {
@@ -885,6 +1045,7 @@
   document.getElementById("activeTeamLabel").textContent = activeTeam;
   document.getElementById("sessionDateInput").value = getTodayStr();
   resetChallengeForm();
+  renderCalendar();
   renderAttendance();
   loadChallenges();
 </script>
